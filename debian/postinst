@@ -18,7 +18,8 @@ configure)
     chown root:launchinfra /var/log/launchinfra.log
     chmod 664 /var/log/launchinfra.log 2>/dev/null || chmod 644 /var/log/launchinfra.log
 
-    mkdir -p /etc/launchinfra
+    mkdir -p /etc/launchinfra /etc/launchinfra/backups /var/lib/launchinfra/disks
+    chmod 700 /var/lib/launchinfra/disks 2>/dev/null || true
 
     cat >/usr/local/bin/launchinfra-helper <<'HELPER'
 #!/bin/bash
@@ -201,6 +202,11 @@ case "$1" in
         fi
         ;;
     ss-ports) ss -tulnp 2>/dev/null ;;
+    docker-ps)
+        if [ -x /usr/bin/docker ]; then
+            /usr/bin/docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}' 2>/dev/null || true
+        fi
+        ;;
     *) echo "Comando invalido: $1"; exit 1 ;;
 esac
 HELPER
@@ -209,63 +215,7 @@ HELPER
     echo "%launchinfra ALL=(root) NOPASSWD: /usr/local/bin/launchinfra-helper *" >/etc/sudoers.d/launchinfra
     chmod 440 /etc/sudoers.d/launchinfra
 
-    # Instalar bash completion
-    mkdir -p /usr/share/bash-completion/completions
-    cat >/usr/share/bash-completion/completions/launchinfra <<'COMPLETION'
-_launchinfra_completion() {
-    local cur prev words cword
-    COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    words=("${COMP_WORDS[@]}")
-    cword=$COMP_CWORD
-
-    local commands="--version --help setup-nginx config --list --list-ports --info --edit --remove --disable --restore --renew --check-ssl --check-port --check-domain"
-
-    case "$prev" in
-        --info|--edit|--remove|--disable|--restore|--renew)
-            # Completar com nomes de projetos
-            local projects=$(/usr/bin/launchinfra --list 2>/dev/null | grep -oE '[✓○] [a-zA-Z0-9_-]+' | awk '{print $2}')
-            COMPREPLY=($(compgen -W "$projects" -- "$cur"))
-            ;;
-        --domain)
-            # Sugestão genérica
-            COMPREPLY=($(compgen -W "exemplo.com" -- "$cur"))
-            ;;
-        --template)
-            # Completar com diretórios
-            COMPREPLY=($(compgen -d -- "$cur"))
-            ;;
-        --email)
-            # Completar com padrão de email
-            COMPREPLY=($(compgen -W "admin@exemplo.com" -- "$cur"))
-            ;;
-        --check-port)
-            # Portas comuns
-            COMPREPLY=($(compgen -W "80 443 3000 5000 8000 8080 8443" -- "$cur"))
-            ;;
-        config)
-            COMPREPLY=($(compgen -W "--email --domain --show --help" -- "$cur"))
-            ;;
-        *)
-            # Completar com comandos principais
-            if [[ "$cur" == -* ]]; then
-                COMPREPLY=($(compgen -W "$commands" -- "$cur"))
-            else
-                # Completar com nome de projeto se em primeiro argumento
-                if [ $cword -eq 1 ]; then
-                    local projects=$(/usr/bin/launchinfra --list 2>/dev/null | grep -oE '[✓○] [a-zA-Z0-9_-]+' | awk '{print $2}')
-                    COMPREPLY=($(compgen -W "$commands $projects" -- "$cur"))
-                fi
-            fi
-            ;;
-    esac
-}
-
-complete -o default -F _launchinfra_completion launchinfra
-COMPLETION
-    chmod 644 /usr/share/bash-completion/completions/launchinfra
-
+    # Bash completion e instalado pelo pacote em /usr/share/bash-completion/completions/launchinfra
     echo "LaunchInfra configurado."
     echo ""
     echo "Para adicionar usuarios:"

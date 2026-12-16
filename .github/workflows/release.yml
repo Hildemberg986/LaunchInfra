@@ -79,7 +79,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        series: [noble, resolute, jammy, focal]
+        include:
+          - series: noble
+            ubuntu_ver: "24.04"
+          - series: resolute
+            ubuntu_ver: "26.04"
+          - series: jammy
+            ubuntu_ver: "22.04"
+          - series: focal
+            ubuntu_ver: "20.04"
     outputs:
       version: ${{ needs.bump.outputs.new }}
     steps:
@@ -100,11 +108,12 @@ jobs:
           sed -i "s/^VERSION = .*/VERSION = $NEW/" Makefile
           echo "✅ Makefile atualizado: VERSION = $NEW"
 
-      - name: "Criar changelog para ${{ matrix.series }}"
+      - name: "Criar changelog para ${{ matrix.series }} (Ubuntu ${{ matrix.ubuntu_ver }})"
         run: |
           SERIES="${{ matrix.series }}"
+          UBUNTU_VER="${{ matrix.ubuntu_ver }}"
           NEW="${{ needs.bump.outputs.new }}"
-          VERSION_WITH_SERIES="${NEW}~${SERIES}1"
+          VERSION_WITH_SERIES="${NEW}+ubuntu${UBUNTU_VER}"
           DATE=$(LC_TIME=C date -u +'%a, %d %b %Y %H:%M:%S +0000')
 
           # Criar changelog temporário apenas com a entrada para esta série
@@ -126,8 +135,8 @@ jobs:
       - name: "Build source e binário"
         run: |
           NEW="${{ needs.bump.outputs.new }}"
-          SERIES="${{ matrix.series }}"
-          VERSION_WITH_SERIES="${NEW}~${SERIES}1"
+          UBUNTU_VER="${{ matrix.ubuntu_ver }}"
+          VERSION_WITH_SERIES="${NEW}+ubuntu${UBUNTU_VER}"
 
           make clean
           dpkg-buildpackage -S -sa -us -uc
@@ -138,8 +147,9 @@ jobs:
       - name: "Garantir Distribution correta no .changes"
         run: |
           SERIES="${{ matrix.series }}"
+          UBUNTU_VER="${{ matrix.ubuntu_ver }}"
           NEW="${{ needs.bump.outputs.new }}"
-          VERSION_WITH_SERIES="${NEW}~${SERIES}1"
+          VERSION_WITH_SERIES="${NEW}+ubuntu${UBUNTU_VER}"
 
           if [ -f "../launchinfra_${VERSION_WITH_SERIES}_source.changes" ]; then
             sed -i "s/^Distribution: .*/Distribution: $SERIES/" \
@@ -155,7 +165,8 @@ jobs:
         run: |
           NEW="${{ needs.bump.outputs.new }}"
           SERIES="${{ matrix.series }}"
-          VERSION_WITH_SERIES="${NEW}~${SERIES}1"
+          UBUNTU_VER="${{ matrix.ubuntu_ver }}"
+          VERSION_WITH_SERIES="${NEW}+ubuntu${UBUNTU_VER}"
 
           if ! gpg --list-secret-keys BCE80ABE13055B48 2>/dev/null; then
             echo "❌ Chave GPG não encontrada!"
@@ -184,7 +195,8 @@ jobs:
         run: |
           NEW="${{ needs.bump.outputs.new }}"
           SERIES="${{ matrix.series }}"
-          VERSION_WITH_SERIES="${NEW}~${SERIES}1"
+          UBUNTU_VER="${{ matrix.ubuntu_ver }}"
+          VERSION_WITH_SERIES="${NEW}+ubuntu${UBUNTU_VER}"
 
           if [ ! -f "../launchinfra_${VERSION_WITH_SERIES}_source.changes" ]; then
             echo "❌ Arquivo .changes não encontrado!"
@@ -200,8 +212,8 @@ jobs:
         if: success()
         run: |
           NEW="${{ needs.bump.outputs.new }}"
-          SERIES="${{ matrix.series }}"
-          VERSION_WITH_SERIES="${NEW}~${SERIES}1"
+          UBUNTU_VER="${{ matrix.ubuntu_ver }}"
+          VERSION_WITH_SERIES="${NEW}+ubuntu${UBUNTU_VER}"
 
           mkdir -p artifacts
           cp ../launchinfra_${VERSION_WITH_SERIES}*.deb artifacts/ 2>/dev/null || true
@@ -281,10 +293,14 @@ jobs:
             echo "✅ Tag v${NEW} já existe"
           fi
 
-      - name: "Download all artifacts"
-        uses: actions/download-artifact@v4
-        with:
-          path: ./all-artifacts
+      - name: "Gerar .deb limpo (sem sufixo de serie) para GitHub Release e gh-pages"
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends devscripts debhelper build-essential
+          make clean
+          make build
+          mkdir -p ./clean-release
+          cp ../launchinfra_${{ needs.bump.outputs.new }}_all.deb ./clean-release/
+          ls -la ./clean-release/
 
       - name: "GitHub Release"
         uses: softprops/action-gh-release@v2
@@ -292,7 +308,7 @@ jobs:
           tag_name: v${{ needs.bump.outputs.new }}
           name: v${{ needs.bump.outputs.new }}
           files: |
-            ./all-artifacts/*/*.deb
+            ./clean-release/launchinfra_${{ needs.bump.outputs.new }}_all.deb
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -313,9 +329,9 @@ jobs:
           NEW="${{ needs.bump.outputs.new }}"
           mkdir -p new_repo/pool/main/l/launchinfra
 
-          # Procurar o primeiro .deb encontrado
-          DEB_FILE=$(find ./all-artifacts -name "launchinfra_*.deb" 2>/dev/null | head -1)
-          if [ -n "$DEB_FILE" ] && [ -f "$DEB_FILE" ]; then
+          # Usar o .deb limpo (sem sufixo de serie)
+          DEB_FILE="./clean-release/launchinfra_${NEW}_all.deb"
+          if [ -f "$DEB_FILE" ]; then
             cp "$DEB_FILE" new_repo/pool/main/l/launchinfra/launchinfra.deb
             echo "✅ .deb copiado: $DEB_FILE"
           else
