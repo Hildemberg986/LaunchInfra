@@ -5,17 +5,17 @@ Codename: stable
 Architectures: amd64 all
 Components: main
 Description: LaunchInfra
-Date: Thu, 26 Nov 2026 16:49:25 +0000
-Date: Thu, 26 Nov 2026 16:49:25 +0000
+Date: Wed, 16 Dec 2026 14:33:18 +0000
+Date: Wed, 16 Dec 2026 14:33:18 +0000
 MD5Sum:
- cbcf50a5480ee081e68479dc6bd5ae64              213 Release
- a3bc27c4a3a9011682ac7d259b1ef4a6              567 main/binary-amd64/Packages.gz
+ ba283e0279885d12ff0f0d9b3a9bf7c9              213 Release
+ fd451cb70a9be246f35c7950716df720              567 main/binary-amd64/Packages.gz
 SHA1:
- 8eae289f91060564a1a5801f2b82a6acd2168ad0              213 Release
- ae61a3b936ba9021046f350aa1e501a525494f0c              567 main/binary-amd64/Packages.gz
+ fe655f6b141eda4c7a1aa3418b0f0bd447d92239              213 Release
+ f4fa2ad7822ce446578a449f540c0c4267027bc0              567 main/binary-amd64/Packages.gz
 SHA256:
- d8119c3c49a3a2d0392e1dd7896e98a5737e76764174a92fe02bc624d49f3465              213 Release
- 3da172d8aa59f9e1dc70abd6c33204747a705d8513d7af0264b4cc9aec4754d4              567 main/binary-amd64/Packages.gz
+ cbc926a93352f76e869836173297806272e8e625f228c3c6717924791859819e              213 Release
+ cda5f5a2c80e5505f60c1d36f379004a37669abb89a70ee79d9924d71b0db52d              567 main/binary-amd64/Packages.gz
 SHA512:
- e14e3baf1aceb2c775aa891454911bdc0457673e4fa9263ef7afa9780c25f2a68cff9d40a8e8cc7b2c8e02a8c127aaeb5c37aae640517317471768fbc7b62ccf              213 Release
- 5a4ec3cbca9e8107d7af71cdea864b034f07b02289e82d84f28456241400dcf9789d3a7659a1329650cffafadd7d838bb968c95ac4009aa0fd17708bb888a994              567 main/binary-amd64/Packages.gz
+ faffea35099b0403f74f2cf6d1d419aae287dd826138333690af9cff79d85fe07d217fdf53a8a7ca001fccd0cf948586008dcd1f0bed20c0786c0df1bc05476c              213 Release
+ 5a70ee67cb31b80c72fc66bc73012041099b9a0b3e5598f5fee3ca3f2fef8e9b144e2723727271a03206edc43fd7a8eabba1e0789b2cfe44b951933e10fb3ce1              567 main/binary-amd64/Packages.gz
