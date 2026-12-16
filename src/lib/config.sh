@@ -2,13 +2,13 @@
 set -eo pipefail
 # configuration management
 
-# Detecta usuário real (funciona com sudo e root)
+# Detecta usuário real (funciona com sudo e root; nao confia em $USER)
 if [ "$(id -u)" = "0" ] && [ -n "$SUDO_USER" ]; then
     REAL_USER="$SUDO_USER"
 elif [ "$(id -u)" = "0" ]; then
     REAL_USER="root"
 else
-    REAL_USER="$USER"
+    REAL_USER=$(id -un)
 fi
 
 HOME_DIR=$(getent passwd "$REAL_USER" 2>/dev/null | cut -d: -f6)

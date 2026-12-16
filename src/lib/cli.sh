@@ -65,23 +65,30 @@ show_help() {
     echo "    mod <proj> rm <recurso>      Desativa um modificador do projeto"
     echo ""
     echo -e "${BOLD}${GREEN}  Certificados & Seguranca SSL${NC}"
-    echo "    --renew <projeto>            Renova ou emite certificado SSL via Certbot"
+    echo "    --renew <proj> [--new]       Renova SSL ou emite certificado novo (--new)"
     echo "    --check-ssl                  Verifica validade e dias para expiracao do SSL"
     echo ""
     echo -e "${BOLD}${GREEN}  Rede & Diagnostico${NC}"
-    echo "    ports, --list-ports          Lista as portas TCP em escuta no sistema"
+    echo "    ports, --list-ports          Tabela estilo docker ps das portas em uso"
     echo "    --check-port <porta>         Verifica se uma porta local ja esta ocupada"
     echo "    --check-domain <dominio>     Verifica se um dominio ja esta configurado"
     echo ""
+    echo -e "${BOLD}${GREEN}  Migracao, Usuarios & GitHub${NC}"
+    echo "    adopt <vhost> [nome]         Adota vhost Nginx existente (requer sudo)"
+    echo "    user <add|ls|info|rm|...>    Organizador de usuarios Lab com SSH e cota (sudo)"
+    echo "    deploy-key [nome]            Gera chave SSH de deploy para repos privados GitHub"
+    echo ""
     echo -e "${BOLD}${GREEN}  Configuracao & Sistema${NC}"
     echo "    config                       Configura email e dominio padrao para SSL"
-    echo "    setup-nginx                  Prepara o Nginx e pastas do sistema"
-    echo "    help, --help, -h             Exibe este menu (ou 'help mod', 'help config')"
+    echo "    setup-nginx [--force]        Prepara Nginx de forma segura em servidor novo ou rodando"
+    echo "    docs, guide                  Exibe o guia rapido passo a passo no terminal"
+    echo "    help, --help, -h             Exibe este menu (ou 'help mod|config|user|adopt|deploy-key')"
     echo "    --version, -v                Exibe a versao instalada e informacoes"
     echo ""
     echo -e "${BOLD}${YELLOW}OPCOES DE CRIACAO (usar com <projeto>)${NC}"
     echo "    --preset <nome>              Aplica preset: spa, api, secure, static-cached"
     echo "    --domain, --dominio <dom>    Define dominio proprio (ex: app.meusite.com)"
+    echo "    --root <dir>                 Aponta site estatico para pasta ja existente"
     echo "    --template <dir>             Copia template HTML para a pasta do projeto"
     echo "    --max-body <tamanho>         Tamanho maximo de upload/payload (padrao: 50M)"
     echo "    --no-ssl                     Cria o projeto apenas em HTTP (porta 80)"
@@ -116,13 +123,167 @@ show_help() {
     echo "    launchinfra mod blog add security"
     echo "    launchinfra mod blog add gzip"
     echo ""
-    echo "  # 5. Backup e remocao automatica sem confirmacao:"
+    echo "  # 5. Emitir SSL em projeto criado sem SSL (--no-ssl):"
+    echo "    launchinfra --renew blog --new"
+    echo ""
+    echo "  # 6. Ver portas em uso, containers Docker e projetos (estilo docker ps):"
+    echo "    launchinfra ports"
+    echo ""
+    echo "  # 7. Publicar pasta ja existente ou adotar vhost Nginx antigo:"
+    echo "    launchinfra portal --root /home/joao/meu-site --domain portal.exemplo.com"
+    echo "    sudo launchinfra adopt meusite.conf meu-site --owner joao"
+    echo ""
+    echo "  # 8. Organizar usuarios de Lab (cota de disco + trava de pasta + chave SSH):"
+    echo "    sudo launchinfra user defaults --quota 5G --dir-base /var/www/projetos --docker true"
+    echo "    sudo launchinfra user add joao"
+    echo ""
+    echo "  # 9. Criar chave de deploy para repositorio privado GitHub (sem sudo):"
+    echo "    launchinfra deploy-key meu-repo"
+    echo ""
+    echo "  # 10. Backup e remocao automatica sem confirmacao:"
     echo "    launchinfra rm blog --backup -y"
     echo ""
-    echo -e "${BOLD}${YELLOW}AJUDA ESPECIFICA${NC}"
-    echo "  Para obter mais detalhes sobre comandos especificos, execute:"
+    echo -e "${BOLD}${YELLOW}AJUDA ESPECIFICA & GUIA${NC}"
+    echo "  Para guia passo a passo completo no terminal:"
+    echo "    launchinfra docs"
+    echo "  Para detalhes sobre comandos especificos:"
     echo "    launchinfra mod --help"
     echo "    launchinfra config --help"
+    echo "    launchinfra user --help"
+    echo "    launchinfra adopt --help"
+    echo "    launchinfra deploy-key --help"
+}
+
+show_docs() {
+    local version
+    version=$(get_version) || version="desconhecida"
+
+    echo -e "${BOLD}${BLUE}================================================================${NC}"
+    echo -e "${BOLD}${BLUE}  LaunchInfra v$version — Guia Rapido de Uso${NC}"
+    echo -e "${BOLD}${BLUE}================================================================${NC}"
+    echo ""
+    echo -e "${BOLD}${YELLOW}1. PREPARAR O SERVIDOR (NOVO OU JA EM PRODUCAO)${NC}"
+    echo "   sudo launchinfra setup-nginx"
+    echo "   - Em servidor novo: configura o vhost default e /var/www/letsencrypt."
+    echo "   - Em servidor ja rodando: faz backup e PRESERVA o default customizado"
+    echo "     e os sites existentes (use --force apenas se quiser sobrescrever)."
+    echo ""
+    echo -e "${BOLD}${YELLOW}2. CONFIGURAR EMAIL E DOMINIO BASE (UMA VEZ POR USUARIO)${NC}"
+    echo "   launchinfra config --email voce@dominio.com --domain dominio.com"
+    echo "   launchinfra config --show"
+    echo ""
+    echo -e "${BOLD}${YELLOW}3. COLOCAR PROJETOS NO AR${NC}"
+    echo "   Site estatico:      launchinfra blog"
+    echo "   SPA (React/Vue):    launchinfra painel --preset spa"
+    echo "   API / Docker:       launchinfra api 3000 --preset api --domain api.dominio.com"
+    echo "   Pasta ja pronta:    launchinfra app --root /caminho/da/pasta --domain app.dominio.com"
+    echo "   Criar sem SSL:      launchinfra teste 4000 --no-ssl"
+    echo ""
+    echo -e "${BOLD}${YELLOW}4. EMITIR OU RENOVAR SSL${NC}"
+    echo "   Primeiro SSL (projeto sem SSL):  launchinfra --renew teste --new"
+    echo "   Renovar SSL existente:           launchinfra --renew teste"
+    echo "   Checar validade de todos SSLs:   launchinfra --check-ssl"
+    echo ""
+    echo -e "${BOLD}${YELLOW}5. VER PORTAS EM USO (ESTILO DOCKER PS)${NC}"
+    echo "   launchinfra ports"
+    echo "   Mostra PORT, PROTO, BIND, PID/PROCESS, CONTAINER DOCKER e PROJETO LAUNCHINFRA."
+    echo ""
+    echo -e "${BOLD}${YELLOW}6. MIGRAR PROJETO / VHOST NGINX JA EXISTENTE${NC}"
+    echo "   sudo launchinfra adopt arquivo.conf nome-projeto --owner usuario"
+    echo "   - Faz backup do original em /etc/launchinfra/backups/"
+    echo "   - Injeta marcadores para 'launchinfra mod' e testa com nginx -t (rollback automatico)."
+    echo ""
+    echo -e "${BOLD}${YELLOW}7. ORGANIZADOR DE USUARIOS DO LAB (ADMIN COM SUDO)${NC}"
+    echo "   Configurar padroes (uma vez):"
+    echo "     sudo launchinfra user defaults --quota 5G --dir-base /var/www/projetos --docker true"
+    echo "   Criar usuario (so informar o nome):"
+    echo "     sudo launchinfra user add joao"
+    echo "   O que acontece automaticamente:"
+    echo "     - Cria usuario sem sudo, no grupo launchinfra (e docker se ativo)"
+    echo "     - Monta disco virtual ext4 de 5G no workspace (salvo no /etc/fstab)"
+    echo "     - Trava navegacao fora do workspace (pode criar subpastas, rodar node/git/docker)"
+    echo "     - Gera chave SSH privada em /root/launchinfra-keys/joao_id_ed25519"
+    echo "     - Respeita regras existentes do sshd_config / sshd_config.d"
+    echo "   Outros comandos: user ls | user info joao | user key joao ls | user rm joao"
+    echo ""
+    echo -e "${BOLD}${YELLOW}8. CLONAR REPOSITORIO PRIVADO DO GITHUB (USUARIO SEM SUDO)${NC}"
+    echo "   launchinfra deploy-key meu-repo"
+    echo "   - Gera chave Ed25519 em ~/.ssh/deploy_meu-repo e configura ~/.ssh/config"
+    echo "   - Exibe a chave publica para colar em GitHub -> Repo -> Settings -> Deploy keys"
+    echo "   - Mostra o comando exato: git clone git@github-meu-repo:<org>/<repo>.git"
+    echo ""
+    echo -e "${BOLD}${YELLOW}9. MODIFICADORES NGINX${NC}"
+    echo "   launchinfra mod meu-site add gzip"
+    echo "   launchinfra mod meu-site add security"
+    echo "   launchinfra mod meu-site list"
+    echo ""
+}
+
+show_user_help() {
+    local version
+    version=$(get_version) || version="desconhecida"
+
+    echo -e "${BOLD}${BLUE}LaunchInfra v$version — Organizador de Usuarios Lab (launchinfra user)${NC}"
+    echo "Cria usuarios isolados sem sudo, com chave SSH, cota de disco e trava de pasta."
+    echo ""
+    echo -e "${BOLD}${YELLOW}USO (requer sudo)${NC}"
+    echo "  sudo launchinfra user <acao> [opcoes]"
+    echo ""
+    echo -e "${BOLD}${YELLOW}ACOES${NC}"
+    echo "  add <usuario> [opcoes]       Cria/configura usuario com defaults e chave SSH automatica"
+    echo "  defaults [opcoes]            Define cota de disco, pasta base e Docker padrao"
+    echo "  ls, list                     Lista usuarios gerenciados, cotas e projetos"
+    echo "  info <usuario>               Exibe uso de disco, chaves SSH e status do usuario"
+    echo "  key <usuario> <ls|add|rm>    Gerencia chaves SSH em ~/.ssh/authorized_keys"
+    echo "  rm <usuario> [--remove-files] [-y]  Remove usuario do LaunchInfra"
+    echo ""
+    echo -e "${BOLD}${YELLOW}OPCOES DO 'user add'${NC}"
+    echo "  --quota <tam|none>           Limite de disco virtual (ex: 5G, 10G, 500M, none)"
+    echo "  --dir <caminho>              Sobrescreve o workspace padrao do usuario"
+    echo "  --ssh-key \"<chave>\"          Usa chave publica existente em vez de gerar uma nova"
+    echo "  --ssh-key-file <arquivo>     Le chave publica de um arquivo .pub"
+    echo "  --docker / --no-docker       Habilita ou desabilita grupo docker"
+    echo "  --no-lock                    Desativa trava de navegacao de pasta"
+    echo ""
+    echo -e "${BOLD}${YELLOW}EXEMPLOS${NC}"
+    echo "  sudo launchinfra user defaults --quota 5G --dir-base /var/www/projetos --docker true"
+    echo "  sudo launchinfra user add joao"
+    echo "  sudo launchinfra user add maria --quota 10G"
+    echo "  sudo launchinfra user ls"
+}
+
+show_adopt_help() {
+    local version
+    version=$(get_version) || version="desconhecida"
+
+    echo -e "${BOLD}${BLUE}LaunchInfra v$version — Adocao de Projetos Nginx (launchinfra adopt)${NC}"
+    echo "Traz virtualhosts Nginx ja existentes para o gerenciamento do LaunchInfra sem downtime."
+    echo ""
+    echo -e "${BOLD}${YELLOW}USO (requer sudo)${NC}"
+    echo "  sudo launchinfra adopt <arquivo-nginx> [nome-projeto] [--owner <usuario>] [--dry-run]"
+    echo ""
+    echo -e "${BOLD}${YELLOW}EXEMPLOS${NC}"
+    echo "  sudo launchinfra adopt meusite.conf"
+    echo "  sudo launchinfra adopt /etc/nginx/sites-available/api.conf api --owner joao"
+    echo "  sudo launchinfra adopt meusite.conf --dry-run"
+}
+
+show_deploy_key_help() {
+    local version
+    version=$(get_version) || version="desconhecida"
+
+    echo -e "${BOLD}${BLUE}LaunchInfra v$version — Chaves de Deploy GitHub (launchinfra deploy-key)${NC}"
+    echo "Gera chaves SSH Ed25519 para clonar repositorios privados (nao requer sudo)."
+    echo ""
+    echo -e "${BOLD}${YELLOW}USO${NC}"
+    echo "  launchinfra deploy-key [nome] [--host github.com]"
+    echo "  launchinfra deploy-key ls"
+    echo "  launchinfra deploy-key show <nome>"
+    echo "  launchinfra deploy-key rm <nome>"
+    echo ""
+    echo -e "${BOLD}${YELLOW}EXEMPLOS${NC}"
+    echo "  launchinfra deploy-key meu-repo"
+    echo "  launchinfra deploy-key empresa --host gitlab.com"
 }
 
 show_mod_help() {
@@ -243,6 +404,10 @@ dispatch_cli() {
         show_version
         return 0
         ;;
+    docs | guide)
+        show_docs
+        return 0
+        ;;
     help | --help | -h)
         case "$2" in
         mod)
@@ -253,6 +418,18 @@ dispatch_cli() {
             show_config_help
             return 0
             ;;
+        user | users)
+            show_user_help
+            return 0
+            ;;
+        adopt)
+            show_adopt_help
+            return 0
+            ;;
+        deploy-key | git-key)
+            show_deploy_key_help
+            return 0
+            ;;
         *)
             show_help
             return 0
@@ -260,7 +437,27 @@ dispatch_cli() {
         esac
         ;;
     setup-nginx)
-        setup_nginx_default
+        shift
+        setup_nginx_default "$@"
+        return $?
+        ;;
+    user | users)
+        shift
+        manage_users "$@"
+        return $?
+        ;;
+    deploy-key | git-key)
+        shift
+        manage_deploy_key "$@"
+        return $?
+        ;;
+    adopt)
+        shift
+        if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
+            show_adopt_help
+            return 0
+        fi
+        adopt_project "$@"
         return $?
         ;;
     mod)
@@ -356,11 +553,12 @@ dispatch_cli() {
         return $?
         ;;
     --renew)
-        if [ -z "$2" ]; then
-            echo "Uso: launchinfra --renew NOME"
+        shift
+        if [ -z "$1" ]; then
+            echo "Uso: launchinfra --renew NOME [--new] [--force]"
             return 1
         fi
-        renew_ssl "$2"
+        renew_ssl "$@"
         return $?
         ;;
     --check-ssl)

@@ -41,43 +41,178 @@ check_port() {
     return 1
 }
 
-# Imprime "Porta N: processo" a partir da saida de ss/netstat -tulnp
-# Processo: coluna users:(("nome",...)) do ss, ou "PID/nome" do netstat
-parse_ports() {
-    printf '%s\n' "$1" | awk '/LISTEN/ {
-            port = ""
-            proc = "desconhecido"
-            # Endereco local: primeiro campo terminando em :NUMERO
-            # (trata IPv4, IPv6 [::]:PORTA e interfaces tipo 127.0.0.53%lo:PORTA)
-            for (i = 1; i <= NF; i++) {
-                n = split($i, a, ":")
-                if (n > 1 && a[n] ~ /^[0-9]+$/) { port = a[n]; break }
-            }
-            if (port == "") next
-            # ss: users:(("nome",pid=...,fd=...))
-            for (i = 1; i <= NF; i++) {
-                if ($i ~ /^users:\(\\(\"/) {
-                    s = $i
-                    sub(/^users:\(\\(\"/, "", s)
-                    if (index(s, "\"") > 0) s = substr(s, 1, index(s, "\"") - 1)
-                    if (s != "") { split(s, w, " "); proc = w[1] }
-                    break
+# Mapeia portas publicadas no Docker para "PORTA<TAB>container (status)"
+get_docker_ports_map() {
+    local docker_out=""
+    if command -v docker >/dev/null 2>&1; then
+        docker_out=$(docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}' 2>/dev/null || true)
+    fi
+    if [ -z "$docker_out" ] && [ -x "${LAUNCHINFRA_HELPER:-}" ]; then
+        docker_out=$(run_helper docker-ps 2>/dev/null || true)
+    fi
+    [ -z "$docker_out" ] && return 0
+
+    printf '%s\n' "$docker_out" | awk -F'\t' '{
+        name = $1; status = $2; ports = $3
+        if (ports == "") next
+        n = split(ports, parts, ",")
+        for (i = 1; i <= n; i++) {
+            p = parts[i]
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", p)
+            arrow = index(p, "->")
+            if (arrow > 0) {
+                host_part = substr(p, 1, arrow - 1)
+                c = split(host_part, hp, ":")
+                port = hp[c]
+                if (port ~ /^[0-9]+$/) {
+                    if (!seen[port]++) {
+                        printf "%s\t%s (%s)\n", port, name, status
+                    }
                 }
             }
-            # netstat: "PID/nome" na ultima coluna
-            if (proc == "desconhecido" && $NF ~ /\//) {
-                split($NF, p, "/")
-                if (p[2] != "" && p[2] != "-") proc = p[2]
-            }
-            print port, proc
-        }' | sort -n | uniq | while read -r port proc; do
+        }
+    }'
+}
+
+# Mapeia portas proxy_pass configuradas no Nginx para "PORTA<TAB>projeto (dominio)"
+get_nginx_ports_map() {
+    [ -d "$NGINX_AVAILABLE" ] || return 0
+    local pattern
+    if [ "${REAL_USER:-root}" = "root" ]; then
+        pattern="$NGINX_AVAILABLE/*"
+    else
+        pattern="$NGINX_AVAILABLE/${REAL_USER}-*"
+    fi
+
+    local config fullname project domain port
+    for config in $pattern; do
+        [ -f "$config" ] || continue
+        port=$(grep -m1 "proxy_pass" "$config" 2>/dev/null | sed -nE 's/.*(127\.0\.0\.1|localhost):([0-9]+).*/\2/p' || true)
         [ -n "$port" ] || continue
-        echo "  Porta $port: ${proc:-desconhecido}"
+        fullname=$(basename "$config")
+        if [ "${REAL_USER:-root}" = "root" ]; then
+            project="$fullname"
+        else
+            project="${fullname#"${REAL_USER}"-}"
+        fi
+        domain=$(grep -m1 "server_name" "$config" 2>/dev/null | awk '{print $2}' | tr -d ';' || true)
+        if [ -n "$domain" ]; then
+            printf '%s\t%s (%s)\n' "$port" "$project" "$domain"
+        else
+            printf '%s\t%s\n' "$port" "$project"
+        fi
     done
 }
 
+# Renderiza tabela alinhada estilo docker ps a partir de ss/netstat -tulnp
+# Uso: parse_ports "$ports_data" ["$docker_map"] ["$nginx_map"]
+parse_ports() {
+    local ports_data="$1"
+    local docker_map="${2:-}"
+    local nginx_map="${3:-}"
+
+    local rows
+    rows=$(printf '%s\n' "$ports_data" | awk '/LISTEN/ {
+        proto = "tcp"
+        if ($1 ~ /^tcp/) proto = "tcp"
+        else if ($1 ~ /^udp/) proto = "udp"
+
+        bind = "*"
+        port = ""
+        for (i = 1; i <= NF; i++) {
+            # Encontra o primeiro campo com :PORTA (IPv4, IPv6 [::]:PORTA ou 127.0.0.53%lo:PORTA)
+            n = split($i, a, ":")
+            if (n > 1 && a[n] ~ /^[0-9]+$/) {
+                port = a[n]
+                bind = substr($i, 1, length($i) - length(port) - 1)
+                gsub(/%[^]\t ]*/, "", bind)
+                if (bind == "*" || bind == "") bind = "0.0.0.0"
+                break
+            }
+        }
+        if (port == "") next
+
+        proc = "desconhecido"
+        pid = ""
+        # Formato ss: users:(("nome",pid=123,fd=4))
+        for (i = 1; i <= NF; i++) {
+            if (index($i, "users:((") == 1) {
+                s = $i
+                q1 = index(s, "\"")
+                if (q1 > 0) {
+                    rest = substr(s, q1 + 1)
+                    q2 = index(rest, "\"")
+                    if (q2 > 1) {
+                        proc = substr(rest, 1, q2 - 1)
+                        split(proc, w, " ")
+                        proc = w[1]
+                    }
+                }
+                pidx = index(s, "pid=")
+                if (pidx > 0) {
+                    prest = substr(s, pidx + 4)
+                    sub(/[^0-9].*/, "", prest)
+                    if (prest ~ /^[0-9]+$/) pid = prest
+                }
+                break
+            }
+        }
+        # Formato netstat: "PID/nome" na ultima coluna
+        if (proc == "desconhecido" && index($NF, "/") > 0) {
+            split($NF, np, "/")
+            if (np[1] ~ /^[0-9]+$/) pid = np[1]
+            if (np[2] != "" && np[2] != "-") proc = np[2]
+        }
+
+        proc_col = (pid != "") ? (pid "/" proc) : proc
+        # Dedup apenas dual-stack wildcard (0.0.0.0 e [::] na mesma porta+proto+processo);
+        # preserva binds especificos distintos (ex: 127.0.0.1 vs 10.0.0.5)
+        bind_group = (bind == "0.0.0.0" || bind == "[::]") ? "wildcard" : bind
+        key = port "|" proto "|" proc "|" bind_group
+        if (!(key in seen) || (seen_bind[key] == "[::]" && bind == "0.0.0.0")) {
+            seen[key] = 1
+            seen_bind[key] = bind
+            seen_port[key] = port
+            seen_proto[key] = proto
+            seen_proc[key] = proc_col
+        }
+    }
+    END {
+        for (k in seen) {
+            printf "%s\t%s\t%s\t%s\n", seen_port[k], seen_proto[k], seen_bind[k], seen_proc[k]
+        }
+    }' | sort -t$'\t' -k1,1n -k3,3)
+
+    printf '%-7s %-6s %-15s %-20s %-24s %s\n' \
+        "PORT" "PROTO" "BIND" "PID/PROCESS" "CONTAINER / DOCKER" "LAUNCHINFRA PROJECT"
+
+    if [ -z "$rows" ]; then
+        echo "  Nenhuma porta em escuta encontrada."
+        return 0
+    fi
+
+    local port proto bind proc_col docker_info project_info
+    while IFS=$'\t' read -r port proto bind proc_col; do
+        [ -n "$port" ] || continue
+        docker_info="-"
+        project_info="-"
+        if [ -n "$docker_map" ]; then
+            local dmatch
+            dmatch=$(printf '%s\n' "$docker_map" | awk -F'\t' -v p="$port" '$1 == p { print $2; exit }')
+            [ -n "$dmatch" ] && docker_info="$dmatch"
+        fi
+        if [ -n "$nginx_map" ]; then
+            local nmatch
+            nmatch=$(printf '%s\n' "$nginx_map" | awk -F'\t' -v p="$port" '$1 == p { print $2; exit }')
+            [ -n "$nmatch" ] && project_info="$nmatch"
+        fi
+        printf '%-7s %-6s %-15s %-20s %-24s %s\n' \
+            "$port" "$proto" "${bind:0:15}" "${proc_col:0:20}" "${docker_info:0:24}" "$project_info"
+    done <<< "$rows"
+}
+
 list_ports() {
-    echo -e "\n=== Portas em uso no sistema ==="
+    echo ""
     local scanner
     scanner=$(detect_port_scanner)
     local ports_data=""
@@ -89,17 +224,22 @@ list_ports() {
             fi
             # Fallback: ss local (nao ve processo de sockets alheios)
             if ! printf '%s' "$ports_data" | grep -q LISTEN; then
-                ports_data=$(ss -tulnp 2>/dev/null)
+                ports_data=$(ss -tulnp 2>/dev/null || true)
             fi
-            parse_ports "$ports_data"
             ;;
         netstat)
-            parse_ports "$(netstat -tulnp 2>/dev/null)"
+            ports_data=$(netstat -tulnp 2>/dev/null || true)
             ;;
         *)
             echo "  Nenhuma ferramenta disponivel para escanear portas."
+            return 0
             ;;
     esac
+
+    local docker_map nginx_map
+    docker_map=$(get_docker_ports_map)
+    nginx_map=$(get_nginx_ports_map)
+    parse_ports "$ports_data" "$docker_map" "$nginx_map"
 }
 
 check_domain() {
@@ -172,14 +312,20 @@ show_project_info() {
     }
 
     local domain port ssl enabled dir created ssl_expiry
-    domain=$(grep -m1 "server_name" "$config_file" | awk '{print $2}' | tr -d ';')
-    port=$(grep -m1 "proxy_pass" "$config_file" | grep -oE '[0-9]+' | tail -1)
+    domain=$(grep -m1 "server_name" "$config_file" 2>/dev/null | awk '{print $2}' | tr -d ';' || true)
+    port=$(grep -m1 "proxy_pass" "$config_file" 2>/dev/null | grep -oE '[0-9]+' | tail -1 || true)
     ssl="Nao"
     grep -q "ssl_certificate" "$config_file" 2>/dev/null && ssl="Sim"
     enabled="Nao"
     [ -L "$NGINX_ENABLED/$NGINX_NAME" ] && enabled="Sim"
-    dir="$USER_DIR/$project"
-    [ ! -d "$dir" ] && dir="(nao encontrado)"
+    local configured_root
+    configured_root=$(get_root_from_config "$config_file" || true)
+    if [ -n "$configured_root" ]; then
+        dir="$configured_root"
+    else
+        dir="$USER_DIR/$project"
+    fi
+    [ ! -d "$dir" ] && dir="$dir (nao encontrado)"
     # Usa stat que funciona em Linux (GNU coreutils)
     if command -v stat >/dev/null 2>&1; then
         created=$(stat -c '%y' "$config_file" 2>/dev/null | cut -d. -f1)
@@ -205,7 +351,10 @@ show_project_info() {
     echo "  Ativo:      $enabled"
     echo "  Diretorio:  $dir"
     echo "  Criado em:  ${created:-N/A}"
-    [ "$ssl" = "Sim" ] && echo "  SSL expira: $ssl_expiry"
+    if [ "$ssl" = "Sim" ]; then
+        echo "  SSL expira: $ssl_expiry"
+    fi
+    return 0
 }
 
 check_all_ssl() {
@@ -262,7 +411,22 @@ backup_project() {
     local config_file="$NGINX_AVAILABLE/$NGINX_NAME"
     local dir="$USER_DIR/$project"
 
-    if [ ! -d "$dir" ] && [ ! -f "$config_file" ]; then
+    local configured_root
+    configured_root=$(get_root_from_config "$config_file" || true)
+    if [ -n "$configured_root" ]; then
+        case "$configured_root" in
+            /var/www/projetos/*) dir="$configured_root" ;;
+            *)
+                log_warning "Diretorio externo ($configured_root) nao e incluido no tar-backup; fazendo backup apenas do Nginx."
+                dir=""
+                ;;
+        esac
+    fi
+
+    if [ -z "$dir" ] && [ ! -f "$config_file" ]; then
+        log_error "Projeto '$project' nao encontrado"
+        return 1
+    elif [ -n "$dir" ] && [ ! -d "$dir" ] && [ ! -f "$config_file" ]; then
         log_error "Projeto '$project' nao encontrado"
         return 1
     fi
@@ -290,7 +454,14 @@ backup_project() {
 get_domain_from_config() {
     local config_file="$1"
     [ ! -f "$config_file" ] && return 1
-    grep -m1 "server_name" "$config_file" | awk '{print $2}' | tr -d ';'
+    grep -m1 "server_name" "$config_file" 2>/dev/null | awk '{print $2}' | tr -d ';' || true
+}
+
+# Extrai a diretiva root de um arquivo de config nginx
+get_root_from_config() {
+    local config_file="$1"
+    [ ! -f "$config_file" ] && return 1
+    grep -m1 -E '^[[:space:]]*root[[:space:]]+' "$config_file" 2>/dev/null | awk '{print $2}' | tr -d ';'
 }
 
 # Obtem o IP publico do servidor

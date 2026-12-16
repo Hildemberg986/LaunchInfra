@@ -8,7 +8,7 @@ _launchinfra_completion() {
     prev="${COMP_WORDS[COMP_CWORD - 1]}"
     cword=$COMP_CWORD
 
-    local commands="--version --help -h help setup-nginx config --list ls --list-ports ports --info --edit --backup backup --remove rm --disable --restore --enable --renew --check-ssl --check-port --check-domain mod --preset --no-ssl --domain --template --max-body --dry-run --force"
+    local commands="--version --help -h help docs guide setup-nginx config --list ls --list-ports ports --info --edit --backup backup --remove rm --disable --restore --enable --renew --check-ssl --check-port --check-domain mod adopt user deploy-key --preset --no-ssl --new --domain --root --template --max-body --dry-run --force"
 
     # Função para pegar projetos usando mapfile
     get_projects() {
@@ -39,9 +39,33 @@ _launchinfra_completion() {
         esac
     fi
 
+    # Tratamento especifico para user (launchinfra user <add|ls|info|key|rm|defaults>)
+    if [ "${COMP_WORDS[1]}" = "user" ] || [ "${COMP_WORDS[1]}" = "users" ]; then
+        if [ "$cword" -eq 2 ]; then
+            mapfile -t COMPREPLY < <(compgen -W "add ls list info key rm defaults --help" -- "$cur")
+            return 0
+        fi
+        if [ "${COMP_WORDS[2]}" = "add" ] && [[ "$cur" == -* ]]; then
+            mapfile -t COMPREPLY < <(compgen -W "--quota --dir --ssh-key --ssh-key-file --docker --no-docker --no-lock" -- "$cur")
+            return 0
+        fi
+        if [ "${COMP_WORDS[2]}" = "defaults" ]; then
+            mapfile -t COMPREPLY < <(compgen -W "--quota --dir-base --docker --show" -- "$cur")
+            return 0
+        fi
+    fi
+
+    # Tratamento especifico para deploy-key
+    if [ "${COMP_WORDS[1]}" = "deploy-key" ] || [ "${COMP_WORDS[1]}" = "git-key" ]; then
+        if [ "$cword" -eq 2 ]; then
+            mapfile -t COMPREPLY < <(compgen -W "ls show rm --host --help" -- "$cur")
+            return 0
+        fi
+    fi
+
     case "$prev" in
     help | --help | -h)
-        mapfile -t COMPREPLY < <(compgen -W "mod config" -- "$cur")
+        mapfile -t COMPREPLY < <(compgen -W "mod config user adopt deploy-key" -- "$cur")
         ;;
     --info | --edit | --remove | rm | --disable | --restore | --enable | --renew | --backup | backup)
         mapfile -t COMPREPLY < <(compgen -W "$(get_projects)" -- "$cur")
@@ -52,7 +76,7 @@ _launchinfra_completion() {
     --domain)
         mapfile -t COMPREPLY < <(compgen -W "exemplo.com" -- "$cur")
         ;;
-    --template)
+    --template | --root)
         mapfile -t COMPREPLY < <(compgen -d -- "$cur")
         ;;
     --email)

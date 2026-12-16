@@ -152,6 +152,8 @@ sudo launchinfra setup-nginx
 | `launchinfra NOME --force`           | Forçar criação ignorando conflitos             |
 | `launchinfra NOME --dry-run`         | Simular criação sem aplicar alterações         |
 | `launchinfra NOME --domain DOM`      | Domínio customizado (substitui DOMINIO_BASE)   |
+| `launchinfra NOME --root DIR`        | Apontar site estático para pasta já existente  |
+| `launchinfra NOME --preset PRESET`   | Aplicar preset (`spa`, `api`, `secure`, `static-cached`) |
 | `launchinfra NOME --template DIR`    | Usar template HTML personalizado               |
 
 > **Proxy reverso**: a porta indicada deve ter o serviço rodando (ex: container Docker). O LaunchInfra configura apenas o proxy Nginx — não inicia o backend.
@@ -165,28 +167,35 @@ sudo launchinfra setup-nginx
 | `launchinfra --edit NOME`               | Editar configuração Nginx          |
 | `launchinfra --disable NOME`            | Desativar (preserva configuração)  |
 | `launchinfra --restore NOME`            | Reativar projeto desativado        |
-| `launchinfra --renew NOME`              | Renovar certificado SSL            |
+| `launchinfra --renew NOME`              | Renovar certificado SSL existente  |
+| `launchinfra --renew NOME --new`        | Emitir primeiro SSL em projeto sem SSL |
 | `launchinfra --remove NOME` / `launchinfra rm NOME` | Remover projeto         |
 | `launchinfra --remove NOME --backup`    | Remover com backup (.tar.gz)       |
 
-### Servidor
+### Servidor, Migração & Usuários Lab
 
-| Comando                       | Descrição                                  |
-| ----------------------------- | ------------------------------------------ |
-| `sudo launchinfra setup-nginx` | Configurar Nginx default para wildcard SSL |
+| Comando                                      | Descrição                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| `sudo launchinfra setup-nginx [--force]`     | Configura Nginx com backup seguro (preserva `default` em produção)     |
+| `sudo launchinfra adopt VHOST [NOME]`        | Adota vhost Nginx já existente para o LaunchInfra (com rollback)       |
+| `sudo launchinfra user defaults [opções]`    | Define cota de disco, diretório base e Docker padrão para usuários Lab |
+| `sudo launchinfra user add USUARIO`          | Cria usuário Lab sem sudo, com disco virtual, trava de pasta e chave SSH |
+| `sudo launchinfra user ls \| info \| key \| rm` | Gerencia usuários Lab e chaves SSH                                  |
+| `launchinfra deploy-key [NOME]`              | Gera chave SSH de deploy para clonar repositórios privados GitHub      |
 
-> Requer root. Configure uma vez antes de criar projetos com SSL.
+> Veja o guia completo passo a passo em [docs/GUIA-DE-USO.md](docs/GUIA-DE-USO.md) ou rode `launchinfra docs` no terminal.
 
 ### Utilitários
 
 | Comando                              | Descrição                    |
 | ------------------------------------ | ---------------------------- |
-| `launchinfra --list-ports` / `launchinfra ports` | Listar portas em uso |
+| `launchinfra --list-ports` / `launchinfra ports` | Tabela estilo `docker ps` das portas, containers e projetos |
 | `launchinfra --check-port PORTA`     | Verificar se porta está em uso |
 | `launchinfra --check-domain DOM`     | Verificar se domínio está em uso |
 | `launchinfra --check-ssl`            | Verificar expiração de todos os SSLs |
+| `launchinfra docs` / `launchinfra guide` | Guia rápido passo a passo no terminal |
 | `launchinfra --version` / `launchinfra -v` | Mostrar versão       |
-| `launchinfra --help` / `launchinfra -h`    | Mostrar ajuda      |
+| `launchinfra --help` / `launchinfra -h`    | Mostrar ajuda detalhada |
 
 ### Configuração
 
