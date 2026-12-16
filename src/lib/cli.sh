@@ -3,22 +3,29 @@ set -eo pipefail
 # CLI helpers and command dispatch
 
 get_version() {
+    local raw=""
     if [ -f "debian/changelog" ]; then
-        head -1 debian/changelog | sed -n 's/launchinfra (\([^)]*\)).*/\1/p'
-        return
+        raw=$(head -1 debian/changelog | sed -n 's/launchinfra (\([^)]*\)).*/\1/p')
+    else
+        local changelog
+        for changelog in /usr/share/doc/launchinfra/changelog.Debian.gz \
+            /usr/share/doc/launchinfra/changelog.Debian; do
+            if [ -f "$changelog" ]; then
+                if [[ "$changelog" == *.gz ]]; then
+                    raw=$(zcat "$changelog" 2>/dev/null | head -1 | sed -n 's/launchinfra (\([^)]*\)).*/\1/p')
+                else
+                    raw=$(head -1 "$changelog" | sed -n 's/launchinfra (\([^)]*\)).*/\1/p')
+                fi
+                break
+            fi
+        done
     fi
 
-    for changelog in /usr/share/doc/launchinfra/changelog.Debian.gz \
-        /usr/share/doc/launchinfra/changelog.Debian; do
-        if [ -f "$changelog" ]; then
-            if [[ "$changelog" == *.gz ]]; then
-                zcat "$changelog" 2>/dev/null | head -1 | sed -n 's/launchinfra (\([^)]*\)).*/\1/p'
-            else
-                head -1 "$changelog" | sed -n 's/launchinfra (\([^)]*\)).*/\1/p'
-            fi
-            return
-        fi
-    done
+    if [ -n "$raw" ]; then
+        # Remove sufixos de empacotamento Debian/PPA (+ubuntu24.04, ~noble1, etc.)
+        printf '%s\n' "$raw" | sed -E 's/[+~].*$//'
+        return 0
+    fi
 
     # Sem fallback silencioso - retorna vazio e log_error em quem chama
     return 1
